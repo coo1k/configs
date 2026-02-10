@@ -1,3 +1,20 @@
+(setq package-enable-at-startup nil)
+(defvar bootstrap-version)
+(let ((bootstrap-file
+       (expand-file-name
+        "straight/repos/straight.el/bootstrap.el"
+        (or (bound-and-true-p straight-base-dir)
+            user-emacs-directory)))
+      (bootstrap-version 7))
+  (unless (file-exists-p bootstrap-file)
+    (with-current-buffer
+        (url-retrieve-synchronously
+         "https://raw.githubusercontent.com/radian-software/straight.el/develop/install.el"
+         'silent 'inhibit-cookies)
+      (goto-char (point-max))
+      (eval-print-last-sexp)))
+  (load bootstrap-file nil 'nomessage))
+
 (package-initialize)
 (require 'package)
 (eval-when-compile
@@ -5,6 +22,7 @@
 (add-to-list 'package-archives '("gnu" . "https://elpa.gnu.org/packages/"))
 (add-to-list 'package-archives '("nongnu" . "https://elpa.nongnu.org/nongnu/"))
 (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/"))
+(add-to-list 'package-load-list "~/.emacs.d/my-tabby/")
 
 (use-package s :ensure t)
 (use-package json :ensure t)
@@ -20,6 +38,53 @@
 (use-package outline-magic :ensure t)
 (use-package yasnippet :ensure t)
 (use-package auto-complete :ensure t)
+(use-package hydra :ensure t)
+(straight-use-package 'aidermacs)
+(use-package aidermacs
+  :bind (("C-c a" . aidermacs-transient-menu))
+  :config
+  ; Set API_KEY in .bashrc, that will automatically picked up by aider or in elisp
+  ; defun my-get-openrouter-api-key yourself elsewhere for security reasons
+  :custom
+  ; See the Configuration section below
+  (aidermacs-default-chat-mode 'architect)
+  (aidermacs-default-model "ollama_chat/qwen2.5-coder:7b"))
+;;(use-package rustic :ensure t)
+(use-package org
+  :config
+  (setq org-ellipsis " ▼"
+	org-hide-emphasis-markers t))
+(use-package org-bullets
+  :after org
+  :hook (org-mode . org-bullets-mode))
+(use-package org-mime :ensure)
+
+(setq package-load-list '((tabby-mode nil) (all t)))
+;;(setq tabby-api-url "http://localhost:8080")
+;;(require 'tabby-mode)
+
+(advice-add #'project-find-regexp :override #'consult-ripgrep)
+;; (use-package projectile
+;;   :ensure t
+;;   :init
+;;   (projectile-mode +1)
+;;   :bind (:map projectile-mode-map
+;;               ("M-p" . projectile-command-map)))
+;; (setq projectile-project-search-path '("~/Projects/"))
+;;(setq twitch-api-username "kunawl")
+;;(setq twitch-api-oauth-token "spq1t2j9631aojmll0fm0ng3hc5jqq")
+;;(setq rcirc-server-alist '("irc://irc.chat.twitch.tv:6697"))
+
+;; (global-set-key (kbd "C-c I") 'irc)
+;; (setq rcirc-server-alist
+;;       '(("irc.chat.twitch.tv" ; Hostname
+;;        :port 6697          ; Standard port for secure IRC
+;;        :nick "kunawl"       ; Your nickname
+;;        :encryption tls     ; Specify to use encryption
+;;        :channels ("#kunawl"))))
+
+;; (setq rcirc-authinfo
+;;        '(("irc.chat.twitch.tv" nickserv "kunawl" "oauth:ag4uol09oru7hyjgcrtus8wc0vjs00l10vbcujdnfravq608tghiq2k06dg")))
 
 ;; (use-package js2-mode
 ;;   :ensure t
@@ -29,6 +94,7 @@
 ;;   :hook (js2-mode . lsp-deferred)
 ;;   :commands lsp)
 
+(add-hook 'after-init-hook 'global-company-mode)
 ;;(global-auto-highlight-symbol-mode t)
 ;; Enable rich annotations using the Marginalia package
 (use-package marginalia
@@ -40,31 +106,35 @@
          ("M-A" . marginalia-cycle))
   :init
   (marginalia-mode))
-;;(use-package 'nodejs-repl :ensure t)
-(defun nvm-which ()
-  (let* ((shell (concat (getenv "SHELL") " -l -c 'nvm which'"))
-         (output (shell-command-to-string shell)))
-    (cadr (split-string output "[\n]+" t))))
-(setq nodejs-repl-command #'nvm-which)
-
-(add-hook 'js-mode-hook
-          (lambda ()
-	    (auto-highlight-symbol-mode t)
-            (define-key js-mode-map (kbd "C-x C-e") 'nodejs-repl-send-last-expression)
-            (define-key js-mode-map (kbd "C-c C-j") 'nodejs-repl-send-line)
-            (define-key js-mode-map (kbd "C-c C-r") 'nodejs-repl-send-region)
-            (define-key js-mode-map (kbd "C-c C-c") 'nodejs-repl-send-buffer)
-            (define-key js-mode-map (kbd "C-c C-l") 'nodejs-repl-load-file)
-            (define-key js-mode-map (kbd "C-c C-z") 'nodejs-repl-switch-to-repl)))
 
 (use-package exec-path-from-shell :ensure t)
 (use-package hydra :ensure t)
+;; WEB MODE
+;;(use-package web-mode  :ensure t)
+
+;; ASTRO
+;; (define-derived-mode astro-mode web-mode "astro")
+;; (setq auto-mode-alist
+;;       (append '((".*\\.astro\\'" . astro-mode))
+;;               auto-mode-alist))
+
+;; EGLOT
+(use-package eglot
+  :ensure t)
+
+(add-hook 'js-ts-mode 'eglot-ensure)
+
 (when (memq window-system '(mac ns x))
   (exec-path-from-shell-initialize))
 
 (add-hook 'outline-minor-mode-hook 
           (lambda () 
             (define-key outline-minor-mode-map  (kbd "<f12>") 'outline-cycle)))
+(add-to-list 'exec-path "~/.local/bin")
+(with-eval-after-load 'eglot
+  (add-to-list 'eglot-server-programs
+               '((python-mode python-ts-mode) . ("basedpyright-langserver" "--stdio"))))
+(add-hook 'python-ts-mode-hook 'eglot-ensure)
 
 (setq mode-line-modes
       (mapcar (lambda (elem)
@@ -90,6 +160,7 @@
      (toml "https://github.com/tree-sitter/tree-sitter-toml")
      (tsx "https://github.com/tree-sitter/tree-sitter-typescript" "master" "tsx/src")
      (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
+     (vue "https://github.com/ikatyang/tree-sitter-vue")
      (yaml "https://github.com/ikatyang/tree-sitter-yaml")))
 
 (setq major-mode-remap-alist
@@ -115,21 +186,26 @@
 (add-to-list 'auto-mode-alist '("\\.yml\\'" . yaml-ts-mode))
 (add-to-list 'auto-mode-alist '("\\.mjs\\'" . js-ts-mode))
 (add-to-list 'auto-mode-alist '("\\.js\\'" . js-js-mode))
-(use-package savehist
-  :ensure t
-  :init
-  (savehist-mode))
+(add-to-list 'auto-mode-alist '("\\.ts\\'" . js-ts-mode))
+(add-to-list 'auto-mode-alist '("\\.tsx\\'" . js-ts-mode))
+;;(add-to-list 'auto-mode-alist '("\\.rs\\'" . rustic-mode))
+(add-to-list 'auto-mode-alist '("\\.vue\\'" . vue-ts-mode))
+
+;; (use-package savehist
+;;   :ensure t
+;;   :init
+;;   (savehist-mode))
 ;; LSP Settings
-(use-package lsp-ui)
-(use-package lsp-mode
-  :commands (lsp lsp-deferred)
-  :init
-  ;; set prefix for lsp-command-keymap (few alternatives - "C-l", "C-c l")
-  (setq lsp-keymap-prefix "C-c l")
-  (setq +format-with-lsp nil)
-  (setq lsp-headerline-breadcrumb-icons-enable t)
-  :config
-  (lsp-enable-which-key-integration t))
+;; (use-package lsp-ui)
+;; (use-package lsp-mode
+;;   :commands (lsp lsp-deferred)
+;;   :init
+;;   ;; set prefix for lsp-command-keymap (few alternatives - "C-l", "C-c l")
+;;   (setq lsp-keymap-prefix "C-c l")
+;;   (setq +format-with-lsp nil)
+;;   (setq lsp-headerline-breadcrumb-icons-enable t)
+;;   :config
+;;   (lsp-enable-which-key-integration t))
 
 ;;(use-package lsp-treemacs :after lsp)
 ;; if you are helm user
@@ -154,6 +230,7 @@
 ;;(add-to-list 'load-path "/opt/local/share/emacs/site-lisp/mu4e")
 ;;(set-face-font 'default "Inconsolata-16")
 (set-face-font 'default "Iosevka Light-16")
+(add-to-list 'default-frame-alist '(font . "Iosevka Light-16"))
 (set-frame-font "Iosevka Light-16")
 (use-package magit :ensure t)
 (use-package hotfuzz
@@ -175,43 +252,43 @@
       read-buffer-completion-ignore-case t
       completion-ignore-case t)
   (vertico-mode))
-(use-package perspective
-  :custom
-  (persp-mode-prefix-key (kbd "C-x x"))
-  :init
-  (persp-mode)
-  :ensure t)
+;;(use-package perspective
+;;  :custom
+;;  (persp-mode-prefix-key (kbd "C-x x"))
+;;  :init
+;;  (persp-mode)
+;;  :ensure t)
 ;;(use-package helm :ensure t)
 ;;(use-package helm-config :ensure t)
 (use-package auto-highlight-symbol :ensure t)
 (use-package all-the-icons :ensure t)
 ;;(use-package imenu-anywhere :ensure t)
 
-;; (use-package embark
-;;   :ensure t
+(use-package embark
+  :ensure t
 
-;;   :bind
-;;   (("C-." . embark-act)         ;; pick some comfortable binding
-;;    ("C-;" . embark-dwim)        ;; good alternative: M-.
-;;    ("C-h B" . embark-bindings)) ;; alternative for `describe-bindings'
+  :bind
+  (("C-." . embark-act)         ;; pick some comfortable binding
+   ("C-;" . embark-dwim)        ;; good alternative: M-.
+   ("C-h B" . embark-bindings)) ;; alternative for `describe-bindings'
 
-;;   :init
+  :init
 
-;;   ;; Optionally replace the key help with a completing-read interface
-;;   (setq prefix-help-command #'embark-prefix-help-command)
+  ;; Optionally replace the key help with a completing-read interface
+  (setq prefix-help-command #'embark-prefix-help-command)
 
-;;   ;; Show the Embark target at point via Eldoc.  You may adjust the Eldoc
-;;   ;; strategy, if you want to see the documentation from multiple providers.
-;;   (add-hook 'eldoc-documentation-functions #'embark-eldoc-first-target)
-;;   ;; (setq eldoc-documentation-strategy #'eldoc-documentation-compose-eagerly)
+  ;; Show the Embark target at point via Eldoc.  You may adjust the Eldoc
+  ;; strategy, if you want to see the documentation from multiple providers.
+  (add-hook 'eldoc-documentation-functions #'embark-eldoc-first-target)
+  (setq eldoc-documentation-strategy #'eldoc-documentation-compose-eagerly)
 
-;;   :config
+  :config
 
-;;   ;; Hide the mode line of the Embark live/completions buffers
-;;   (add-to-list 'display-buffer-alist
-;;                '("\\`\\*Embark Collect \\(Live\\|Completions\\)\\*"
-;;                  nil
-;;                  (window-parameters (mode-line-format . none)))))
+  ;; Hide the mode line of the Embark live/completions buffers
+  (add-to-list 'display-buffer-alist
+               '("\\`\\*Embark Collect \\(Live\\|Completions\\)\\*"
+                 nil
+                 (window-parameters (mode-line-format . none)))))
 
 ;; Consult users will also want the embark-consult package.
 (use-package embark-consult
@@ -256,17 +333,17 @@
 ;;(global-set-key (kbd "S-C-<down>") 'shrink-window)
 ;;(global-set-key (kbd "S-C-<up>") 'enlarge-window)
 ;;(global-set-key (kbd "S-C-<tab>") 'persp-next)
-(global-set-key (kbd "M-<tab>") 'persp-next)
+;;(global-set-key (kbd "M-<tab>") 'persp-next)
 (global-set-key (kbd "<f5>") 'mu4e-in-new-frame)
 ;;(global-set-key (kbd "C-.") #'imenu-anywhere)
 (global-set-key (kbd "C-x p f") 'project-find-file)
 (global-set-key (kbd "C-c f b") 'flymake-show-diagnostics-buffer)
-(global-set-key (kbd "C-.") 'xref-find-definitions)
+;;(global-set-key (kbd "C-.") 'xref-find-definitions)
 (global-set-key (kbd "C-,") 'xref-go-back)
 (set-cursor-color "blue")
 
 (yas-global-mode 1)
-(persp-mode 1)
+;;(persp-mode 1)
 ;;(helm-mode 1)
 (use-package annotate :ensure t)
 (annotate-mode t)
@@ -277,9 +354,7 @@
 (global-auto-highlight-symbol-mode 1)
 (global-auto-complete-mode t)
 ;;(set-background-color "FloralWhite")
-(setq default-directory "~/emacs")
- (setq backup-directory-alist
-      `(("." . ,(concat user-emacs-directory "backups"))))
+(setq make-backup-files nil)
 ;;(setq auto-save-file-name-transforms `((".*" "notes")))
 ;;(setq auto-save-default t      auto-save-timeout 10      auto-save-interval 200)
 (setq inhibit-startup-screen t)
@@ -289,27 +364,43 @@
 (setq recentf-max-menu-items 25)
 (setq recentf-max-saved-items 25)
 (global-set-key "\C-x\ \C-r" 'recentf-open-files)
-(setq persp-state-default-file "~/emacs/all.persp")
-(persp-state-restore "~/emacs/all.persp")
-(persp-switch "mycroftbot")
+;;(setq persp-state-default-file "~/emacs/all.persp")
+;;(persp-state-restore "~/emacs/all.persp")
+;;(persp-switch "mycroftbot")
 (load-theme 'gruvbox-dark-hard t)
 
-(add-hook 'window-setup-hook 'toggle-frame-maximized t)
-
-;;(when (memq window-system '(mac ns x))
-;;  (exec-path-from-shell-initialize))
+;;(add-hook 'window-setup-hook 'toggle-frame-maximized t)
+(find-file "~/.emacs")
+(when (memq window-system '(mac ns x))
+  (exec-path-from-shell-initialize))
+;;(add-to-list 'default-frame-alist '(fullscreen . fullboth)) 
 (custom-set-variables
  ;; custom-set-variables was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
  '(custom-safe-themes
-   '("a5270d86fac30303c5910be7403467662d7601b821af2ff0c4eb181153ebfc0a" "ba323a013c25b355eb9a0550541573d535831c557674c8d59b9ac6aa720c21d3" "871b064b53235facde040f6bdfa28d03d9f4b966d8ce28fb1725313731a2bcc8" "046a2b81d13afddae309930ef85d458c4f5d278a69448e5a5261a5c78598e012" "d445c7b530713eac282ecdeea07a8fa59692c83045bf84dd112dd738c7bcad1d" default))
+   '("a5270d86fac30303c5910be7403467662d7601b821af2ff0c4eb181153ebfc0a"
+     "ba323a013c25b355eb9a0550541573d535831c557674c8d59b9ac6aa720c21d3"
+     "871b064b53235facde040f6bdfa28d03d9f4b966d8ce28fb1725313731a2bcc8"
+     "046a2b81d13afddae309930ef85d458c4f5d278a69448e5a5261a5c78598e012"
+     "d445c7b530713eac282ecdeea07a8fa59692c83045bf84dd112dd738c7bcad1d"
+     default))
  '(grep-find-ignored-directories
-   '("SCCS" "RCS" "CVS" "MCVS" ".src" ".svn" ".git" ".hg" ".bzr" "_MTN" "_darcs" "{arch}" "node_modules"))
+   '("SCCS" "RCS" "CVS" "MCVS" ".src" ".svn" ".git" ".hg" ".bzr" "_MTN"
+     "_darcs" "{arch}" "node_modules"))
  '(ispell-dictionary nil)
  '(package-selected-packages
-   '(expand-region elgot orderless treemacs-all-the-icons lsp-treemacs which-key lsp-ui company hotfuzz vertico gruvbox-theme standard-themes auto-complete yasnippet outline-magic nodejs-repl exec-path-from-shell js-comint xmlgen use-package s request perspective mimetypes markdown-mode magit js2-mode imenu-anywhere hmac helm auto-highlight-symbol annotate all-the-icons)))
+   '(aider aidermacs annotate auto-complete auto-highlight-symbol
+	   chatgpt-shell company eglot ellama embark-consult
+	   exec-path-from-shell expand-region fireplace flymake-jshint
+	   gruvbox-theme helm-twitch hmac hotfuzz imenu-anywhere
+	   js-comint js2-mode lsp-treemacs lsp-ui magit marginalia
+	   mimetypes multiple-cursors nodejs-repl orderless
+	   org-bullets org-mime outline-magic perspective request
+	   rustic standard-themes tabby-mode treemacs-all-the-icons
+	   use-package vertico vue-mode web-mode which-key xmlgen
+	   yasnippet)))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
